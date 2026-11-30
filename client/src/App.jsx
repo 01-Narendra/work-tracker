@@ -4,6 +4,8 @@ import Employee from './Employee.jsx';
 import Admin from './Admin.jsx';
 import UsersAdmin from './UsersAdmin.jsx';
 import ChangePassword from './ChangePassword.jsx';
+import Brand from './Logo.jsx';
+import SciDentBackground from './SciDentBackground.jsx';
 
 export default function App() {
   const [user, setUser] = useState(() => {
@@ -48,33 +50,33 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-paper text-ink font-sans antialiased">
+    <div className="relative min-h-screen text-ink font-sans antialiased">
+      <SciDentBackground />
+
       {/* Top Navigation Header */}
-      <header className="border-b border-line bg-white sticky top-0 z-30 shadow-xs">
+      <header className="border-b border-line/75 bg-white/85 backdrop-blur-md sticky top-0 z-30 shadow-xs transition-colors">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-2.5">
           <div className="flex items-center gap-6">
-            <span className="font-bold text-base tracking-tight text-ink">Daily Work Updates</span>
+            <Brand />
 
             {/* Admin Navigation Tabs (Can put updates & view assigned team) */}
             {user.role === 'admin' && (
               <nav className="flex items-center gap-1 bg-paper p-1 rounded-lg text-xs font-semibold">
                 <button
                   onClick={() => setActiveTab('my')}
-                  className={`rounded-md px-3 py-1 transition-all cursor-pointer ${
-                    activeTab === 'my'
-                      ? 'bg-white text-ink shadow-xs'
-                      : 'text-slate-600 hover:text-ink'
-                  }`}
+                  className={`rounded-md px-3 py-1 transition-all cursor-pointer ${activeTab === 'my'
+                    ? 'bg-white text-ink shadow-xs'
+                    : 'text-slate-600 hover:text-ink'
+                    }`}
                 >
                   My Updates
                 </button>
                 <button
                   onClick={() => setActiveTab('updates')}
-                  className={`rounded-md px-3 py-1 transition-all cursor-pointer ${
-                    activeTab !== 'my'
-                      ? 'bg-white text-ink shadow-xs'
-                      : 'text-slate-600 hover:text-ink'
-                  }`}
+                  className={`rounded-md px-3 py-1 transition-all cursor-pointer ${activeTab !== 'my'
+                    ? 'bg-white text-ink shadow-xs'
+                    : 'text-slate-600 hover:text-ink'
+                    }`}
                 >
                   Team Updates
                 </button>
@@ -86,21 +88,19 @@ export default function App() {
               <nav className="flex items-center gap-1 bg-paper p-1 rounded-lg text-xs font-semibold">
                 <button
                   onClick={() => setActiveTab('updates')}
-                  className={`rounded-md px-3 py-1 transition-all cursor-pointer ${
-                    activeTab !== 'users'
-                      ? 'bg-white text-ink shadow-xs'
-                      : 'text-slate-600 hover:text-ink'
-                  }`}
+                  className={`rounded-md px-3 py-1 transition-all cursor-pointer ${activeTab !== 'users'
+                    ? 'bg-white text-ink shadow-xs'
+                    : 'text-slate-600 hover:text-ink'
+                    }`}
                 >
                   Updates
                 </button>
                 <button
                   onClick={() => setActiveTab('users')}
-                  className={`rounded-md px-3 py-1 transition-all cursor-pointer ${
-                    activeTab === 'users'
-                      ? 'bg-white text-ink shadow-xs'
-                      : 'text-slate-600 hover:text-ink'
-                  }`}
+                  className={`rounded-md px-3 py-1 transition-all cursor-pointer ${activeTab === 'users'
+                    ? 'bg-white text-ink shadow-xs'
+                    : 'text-slate-600 hover:text-ink'
+                    }`}
                 >
                   Users
                 </button>
@@ -137,7 +137,7 @@ export default function App() {
       <main className="mx-auto max-w-5xl px-4 py-6">
         {user.role === 'employee' && <Employee />}
         {user.role === 'admin' && (
-          activeTab === 'my' ? <Employee /> : <Admin userRole="admin" />
+          activeTab === 'my' ? <Employee /> : <Admin userRole="admin" currentUser={user} />
         )}
         {user.role === 'superadmin' && (
           activeTab === 'users' ? <UsersAdmin /> : <Admin userRole="superadmin" />

@@ -16,7 +16,7 @@ import {
 /**
  * Returns visible users and their IDs based on the caller's role.
  * Super Admin: sees all employees (and admins).
- * Plain Admin: sees ONLY their assigned employees (and themselves so they can see their own updates).
+ * Plain Admin: sees ONLY their assigned team members (strictly excluding the admin themselves).
  */
 async function getVisibleEmployees(reqUser) {
   const isSuperAdmin = reqUser.role === 'superadmin';
@@ -39,25 +39,25 @@ async function getVisibleEmployees(reqUser) {
     adminId = found?._id;
   }
 
-  // Find all users (employees or other admins) assigned to this specific admin
-  const assignedUsers = await User.find({
+  const adminObjId = mongoose.Types.ObjectId.isValid(adminId)
+    ? new mongoose.Types.ObjectId(adminId)
+    : null;
+
+  // Find all users assigned to this specific admin (strictly their team members, excluding the admin)
+  const query = {
     role: { $in: ['employee', 'admin'] },
-    assignedAdmins: adminId,
-  })
+    assignedAdmins: adminObjId || adminId,
+  };
+  if (adminObjId) {
+    query._id = { $ne: adminObjId };
+  }
+
+  const assignedUsers = await User.find(query)
     .select('_id name username hiddenFromAdmin active assignedAdmins role')
     .lean();
 
-  // Also include the admin user themselves so their own updates can appear
-  const adminUser = await User.findById(adminId)
-    .select('_id name username active role')
-    .lean();
-
-  const combined = adminUser ? [...assignedUsers, adminUser] : assignedUsers;
-
-  // Deduplicate in case admin was also in assigned list
-  const visibleUsers = Array.from(
-    new Map(combined.map((u) => [u._id.toString(), u])).values()
-  );
+  const adminIdStr = adminObjId ? adminObjId.toString() : String(adminId);
+  const visibleUsers = assignedUsers.filter((u) => u._id.toString() !== adminIdStr);
 
   return {
     isSuperAdmin: false,
@@ -245,6 +245,6 @@ export const toggleCurrentWeekUpdates = async (req, res) => {
     allowCurrentWeekUpdates: updated,
     message: updated
       ? 'Current week updates enabled. Employees and Admins can now add or update their check-in, check-out, and updates for any day of the current week.'
-      : 'Current week updates disabled. Morning (9:00 AM - 1:00 PM) and evening (1:00 PM - 11:55 PM) window restrictions restored.',
+      : 'Current week updates disabled. Morning (8:00 AM - 10:00 AM) and evening (5:00 PM - 11:00 PM) window restrictions restored.',
   });
 };

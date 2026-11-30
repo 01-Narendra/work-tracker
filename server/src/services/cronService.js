@@ -72,6 +72,6 @@ export async function closeFinishedDays() {
 }
 
 export function initCronJobs() {
-  cron.schedule('0 9 * * *', closeFinishedDays, { timezone: TZ });
+  cron.schedule('0 8 * * *', closeFinishedDays, { timezone: TZ });
   closeFinishedDays(); // catch up on startup
 }

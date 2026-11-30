@@ -16,6 +16,8 @@ import {
   getCurrentWeekDays,
   getDayOfWeek,
   getDayName,
+  addDays,
+  getCurrentServerMinutes,
 } from '../utils/time.js';
 import { isCurrentWeekUpdatesAllowed } from '../services/settingService.js';
 
@@ -36,6 +38,13 @@ async function formatDayResponse({ user, targetDate, win, allowCurrentWeekUpdate
   const weeklyPlan = await WeeklyPlan.findOne({
     userId: user._id,
     startDate: win.weekRange.monday,
+  }).lean();
+
+  const nextMonday = addDays(win.weekRange.monday, 7);
+  const nextFriday = addDays(win.weekRange.friday, 7);
+  const nextWeeklyPlan = await WeeklyPlan.findOne({
+    userId: user._id,
+    startDate: nextMonday,
   }).lean();
 
   const weekRecords = await Update.find({
@@ -64,6 +73,10 @@ async function formatDayResponse({ user, targetDate, win, allowCurrentWeekUpdate
 
   let morningWindow = { ...win.morningWindow };
   let eveningWindow = { ...win.eveningWindow };
+  let fridayWindows = {
+    completion: { ...win.fridayWindows.completion },
+    nextWeekPlan: { ...win.fridayWindows.nextWeekPlan },
+  };
 
   if (allowCurrentWeekUpdates) {
     morningWindow.open = true;
@@ -74,6 +87,10 @@ async function formatDayResponse({ user, targetDate, win, allowCurrentWeekUpdate
     eveningWindow.message = isTargetToday
       ? 'Current week updates enabled by Super Admin: Check-out and evening updates are open anytime.'
       : `Past day update (${targetDate}): Evening check-out and updates enabled by Super Admin.`;
+    fridayWindows.completion.open = true;
+    fridayWindows.completion.message = 'Current week updates enabled by Super Admin: Target completion is open anytime.';
+    fridayWindows.nextWeekPlan.open = true;
+    fridayWindows.nextWeekPlan.message = 'Current week updates enabled by Super Admin: Next week plan entry is open anytime.';
   }
 
   const targetDow = getDayOfWeek(targetDate);
@@ -109,8 +126,26 @@ async function formatDayResponse({ user, targetDate, win, allowCurrentWeekUpdate
           targetStatusReason: entry?.weeklyTargetReason || '',
           updatedAt: '',
         },
+    nextWeeklyPlan: nextWeeklyPlan
+      ? {
+          startDate: nextWeeklyPlan.startDate,
+          endDate: nextWeeklyPlan.endDate,
+          weeklyWork: nextWeeklyPlan.weeklyWork || '',
+          targetStatus: nextWeeklyPlan.targetStatus || '',
+          targetStatusReason: nextWeeklyPlan.targetStatusReason || '',
+          updatedAt: nextWeeklyPlan.updatedAtStr || '',
+        }
+      : {
+          startDate: nextMonday,
+          endDate: nextFriday,
+          weeklyWork: '',
+          targetStatus: '',
+          targetStatusReason: '',
+          updatedAt: '',
+        },
     morningWindow,
     eveningWindow,
+    fridayWindows,
     checkInSlots: win.checkInSlots,
     defaultCheckIn: win.defaultCheckIn,
     checkOutSlots: win.checkOutSlots,
@@ -355,14 +390,14 @@ export const updateText = async (req, res) => {
     if (morning !== undefined) {
       if (!win.morningWindow.open) {
         return res.status(400).json({
-          error: 'Morning update can only be edited between 9:00 AM and 1:00 PM.',
+          error: 'Morning update can only be edited between 8:00 AM and 10:00 AM.',
         });
       }
     }
     if (evening !== undefined) {
       if (!win.eveningWindow.open) {
         return res.status(400).json({
-          error: 'Evening update can only be edited during the evening window (1:00 PM to 11:55 PM).',
+          error: 'Evening update can only be edited during the evening window (5:00 PM to 11:00 PM).',
         });
       }
     }
@@ -505,7 +540,7 @@ export const updateDay = async (req, res) => {
   if (!allowCurrentWeekUpdates) {
     if (req.body?.checkIn !== undefined && req.body.checkIn !== (existing?.checkIn || '')) {
       if (!win.morningWindow.open) {
-        return res.status(400).json({ error: 'Check-in is only allowed between 9:00 AM and 1:00 PM.' });
+        return res.status(400).json({ error: 'Check-in is only allowed between 8:00 AM and 10:00 AM.' });
       }
       if (existing?.checkIn) {
         return res.status(400).json({ error: `You have already confirmed check-in for today at ${existing.checkIn}.` });
@@ -513,17 +548,17 @@ export const updateDay = async (req, res) => {
     }
     if (req.body?.checkOut !== undefined && req.body.checkOut !== (existing?.checkOut || '')) {
       if (!win.eveningWindow.open) {
-        return res.status(400).json({ error: 'Check-out is only allowed between 1:00 PM and 11:55 PM.' });
+        return res.status(400).json({ error: 'Check-out is only allowed between 5:00 PM and 11:00 PM.' });
       }
       if (existing?.checkOut) {
         return res.status(400).json({ error: `You have already confirmed check-out for today at ${existing.checkOut}.` });
       }
     }
     if (req.body?.morningUpdate !== undefined && req.body.morningUpdate !== (existing?.morningUpdate || '') && !win.morningWindow.open) {
-      return res.status(400).json({ error: 'Morning update can only be edited between 9:00 AM and 1:00 PM.' });
+      return res.status(400).json({ error: 'Morning update can only be edited between 8:00 AM and 10:00 AM.' });
     }
     if (req.body?.eveningUpdate !== undefined && req.body.eveningUpdate !== (existing?.eveningUpdate || '') && !win.eveningWindow.open) {
-      return res.status(400).json({ error: 'Evening update can only be edited during the evening window (1:00 PM to 11:55 PM).' });
+      return res.status(400).json({ error: 'Evening update can only be edited during the evening window (5:00 PM to 11:00 PM).' });
     }
   }
 
@@ -534,6 +569,19 @@ export const updateDay = async (req, res) => {
     morningUpdate: morningVal,
     eveningUpdate: eveningVal,
   });
+
+  // If no weeklyWork exists yet on this row, inherit from active WeeklyPlan for this week
+  let weeklyWorkToSet = existing?.weeklyWork || '';
+  if (!weeklyWorkToSet) {
+    const existingPlan = await WeeklyPlan.findOne({
+      userId: user._id,
+      startDate: { $lte: targetDate },
+      endDate: { $gte: targetDate },
+    }).lean();
+    if (existingPlan?.weeklyWork) {
+      weeklyWorkToSet = existingPlan.weeklyWork;
+    }
+  }
 
   const updated = await Update.findOneAndUpdate(
     { date: targetDate, userId: user._id },
@@ -546,11 +594,12 @@ export const updateDay = async (req, res) => {
         hoursWorked,
         status,
         employeeName: user.name,
+        ...(weeklyWorkToSet ? { weeklyWork: weeklyWorkToSet } : {}),
       },
       $setOnInsert: {
         date: targetDate,
         userId: user._id,
-        weeklyWork: '',
+        weeklyWork: weeklyWorkToSet || '',
         weeklyTargetStatus: '',
         weeklyTargetReason: '',
       },
@@ -570,6 +619,16 @@ export const saveWeeklyPlan = async (req, res) => {
   if (!user) return res.status(404).json({ error: 'User not found' });
 
   const win = getWindowInfo();
+  const allowCurrentWeekUpdates = await isCurrentWeekUpdatesAllowed();
+
+  // Enforce check-in: user must be checked in before adding or updating weekly plan
+  const todayUpdate = await Update.findOne({ date: win.workDate, userId: user._id }).lean();
+  if (!todayUpdate || !todayUpdate.checkIn) {
+    return res.status(400).json({
+      error: 'Please check in first before adding or updating your weekly plan.',
+    });
+  }
+
   const { startDate, endDate, weeklyWork } = req.body || {};
   const text = String(weeklyWork || '').trim();
   if (!text) {
@@ -578,6 +637,21 @@ export const saveWeeklyPlan = async (req, res) => {
 
   const cleanStart = String(startDate || win.weekRange.monday).slice(0, 10);
   const cleanEnd = String(endDate || win.weekRange.friday).slice(0, 10);
+  const nextMonday = addDays(win.weekRange.monday, 7);
+  const isNextWeek = cleanStart >= nextMonday;
+
+  if (isNextWeek && !allowCurrentWeekUpdates) {
+    if (!win.isFriday) {
+      return res.status(400).json({
+        error: 'Entering the next week plan is only allowed on Friday.',
+      });
+    }
+    if (!win.fridayWindows.nextWeekPlan.open) {
+      return res.status(400).json({
+        error: 'Entering the next week plan is only allowed on Friday between 12:00 PM and 2:00 PM.',
+      });
+    }
+  }
 
   const plan = await WeeklyPlan.findOneAndUpdate(
     { userId: user._id, startDate: cleanStart },
@@ -594,35 +668,37 @@ export const saveWeeklyPlan = async (req, res) => {
     { upsert: true, new: true, setDefaultsOnInsert: true }
   ).lean();
 
-  // Reflect into Monday's update row if exists
-  await Update.updateOne(
-    { date: cleanStart, userId: user._id },
-    { $set: { weeklyWork: text, employeeName: user.name } },
-    { upsert: false }
-  );
-
-  // Reflect into current work date's update row if exists and falls within the week
-  if (win.workDate && win.workDate >= cleanStart && win.workDate <= cleanEnd && win.workDate !== cleanStart) {
+  if (!isNextWeek) {
+    // Reflect into current work date's update row (today's record in Update collection)
     await Update.updateOne(
       { date: win.workDate, userId: user._id },
       { $set: { weeklyWork: text, employeeName: user.name } },
       { upsert: false }
     );
-  }
 
-  // Also reflect into any existing update rows for this user in this week that already had weeklyWork
-  await Update.updateMany(
-    {
-      userId: user._id,
-      date: { $gte: cleanStart, $lte: cleanEnd },
-      weeklyWork: { $exists: true, $ne: '' },
-    },
-    { $set: { weeklyWork: text } }
-  );
+    // Reflect into Monday's update row if different from today and exists
+    if (cleanStart !== win.workDate) {
+      await Update.updateOne(
+        { date: cleanStart, userId: user._id },
+        { $set: { weeklyWork: text, employeeName: user.name } },
+        { upsert: false }
+      );
+    }
+
+    // Also reflect into all existing update rows for this user in this week
+    await Update.updateMany(
+      {
+        userId: user._id,
+        date: { $gte: cleanStart, $lte: cleanEnd },
+      },
+      { $set: { weeklyWork: text, employeeName: user.name } }
+    );
+  }
 
   res.json({
     ok: true,
-    message: 'Weekly work plan saved successfully.',
+    message: isNextWeek ? 'Next week work plan saved successfully.' : 'Weekly work plan saved successfully.',
+    isNextWeek,
     weeklyPlan: {
       startDate: plan.startDate,
       endDate: plan.endDate,
@@ -639,10 +715,27 @@ export const submitWeeklyTargetStatus = async (req, res) => {
   if (!user) return res.status(404).json({ error: 'User not found' });
 
   const win = getWindowInfo();
-  if (!win.isFriday) {
+  const allowCurrentWeekUpdates = await isCurrentWeekUpdatesAllowed();
+
+  // Enforce check-in: user must be checked in before confirming weekly target
+  const todayUpdate = await Update.findOne({ date: win.workDate, userId: user._id }).lean();
+  if (!todayUpdate || !todayUpdate.checkIn) {
     return res.status(400).json({
-      error: 'Weekly target status confirmation is only allowed on Friday.',
+      error: 'Please check in first before confirming your weekly target status.',
     });
+  }
+
+  if (!allowCurrentWeekUpdates) {
+    if (!win.isFriday) {
+      return res.status(400).json({
+        error: 'Weekly target status confirmation is only allowed on Friday.',
+      });
+    }
+    if (!win.fridayWindows.completion.open) {
+      return res.status(400).json({
+        error: 'Weekly target completion confirmation is only allowed on Friday between 8:00 AM and 12:00 PM.',
+      });
+    }
   }
 
   const { status, reason } = req.body || {};
