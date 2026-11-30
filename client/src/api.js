@@ -165,9 +165,9 @@ export function getCurrentWeekRange() {
     hour = now.getHours();
   }
 
-  // Work day before 9:00 AM refers to previous work day
+  // Work day before 8:00 AM refers to previous work day
   const dt = new Date(Date.UTC(year, month - 1, day));
-  if (hour < 9) {
+  if (hour < 8) {
     dt.setUTCDate(dt.getUTCDate() - 1);
   }
 

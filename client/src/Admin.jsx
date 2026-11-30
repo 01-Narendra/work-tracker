@@ -17,7 +17,7 @@ const targetStatusChip = {
   'Not Completed': 'bg-red-100 text-red-800',
 };
 
-export default function Admin({ userRole }) {
+export default function Admin({ userRole, currentUser }) {
   const { toast } = useToast();
   const [f, setF] = useState(() => {
     const range = getCurrentWeekRange();
@@ -251,11 +251,18 @@ export default function Admin({ userRole }) {
             onChange={(e) => setF({ ...f, name: e.target.value })}
           >
             <option value="">All Employees</option>
-            {data.employees.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
+            {data.employees
+              .filter((n) => {
+                if (userRole === 'admin' && currentUser?.name) {
+                  return n.toLowerCase() !== currentUser.name.toLowerCase();
+                }
+                return true;
+              })
+              .map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
           </select>
         </label>
         <label className="text-xs font-medium text-slate-700">

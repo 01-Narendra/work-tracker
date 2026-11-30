@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { api } from './api.js';
+import Brand from './Logo.jsx';
+import SciDentBackground from './SciDentBackground.jsx';
 
 export default function Login({ onLogin }) {
   const [f, setF] = useState({ username: '', password: '' });
@@ -35,8 +37,12 @@ export default function Login({ onLogin }) {
     'mt-1 w-full rounded border border-line bg-white px-3 py-2 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30';
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-lg border border-line bg-white p-6 shadow-sm">
+    <div className="relative flex min-h-screen items-center justify-center px-4 overflow-hidden">
+      <SciDentBackground variant="auth" />
+      <form onSubmit={submit} className="relative z-10 w-full max-w-sm space-y-4 rounded-2xl border border-line/80 bg-white/95 backdrop-blur-md p-7 shadow-xl shadow-slate-900/5">
+        <div className="border-b border-line pb-4 mb-2">
+          <Brand />
+        </div>
         <h1 className="text-xl font-semibold text-ink">Sign in</h1>
         <label className="block text-sm font-medium text-slate-700">
           Username

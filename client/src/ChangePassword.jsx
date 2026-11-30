@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from './api.js';
 import { useToast } from './Toast.jsx';
+import SciDentBackground from './SciDentBackground.jsx';
 
 export default function ChangePassword({ forced = false, onClose, onSuccess }) {
   const { toast } = useToast();
@@ -147,8 +148,9 @@ export default function ChangePassword({ forced = false, onClose, onSuccess }) {
 
   if (forced) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-paper px-4 py-12">
-        <div className="w-full max-w-md rounded-xl border border-line bg-white p-6 shadow-md">
+      <div className="relative flex min-h-screen items-center justify-center px-4 py-12 overflow-hidden">
+        <SciDentBackground variant="auth" />
+        <div className="relative z-10 w-full max-w-md rounded-2xl border border-line/80 bg-white/95 backdrop-blur-md p-6 shadow-xl shadow-slate-900/5">
           {content}
         </div>
       </div>

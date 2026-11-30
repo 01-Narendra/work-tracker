@@ -233,11 +233,11 @@ export default function UsersAdmin() {
             <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
               {allowCurrentWeekUpdates ? (
                 <span className="text-amber-900 font-medium">
-                  Enabled: Employees and Admins can now add or update their check-in, check-out, and updates for any day of the current week, even outside standard morning (9 AM–1 PM) and evening (1 PM–11:55 PM) windows.
+                  Enabled: Employees and Admins can now add or update their check-in, check-out, and updates for any day of the current week, even outside standard morning (8 AM–10 AM) and evening (5 PM–11 PM) windows.
                 </span>
               ) : (
                 <span>
-                  Strict Mode: Users cannot add or update their check-in, check-out, or updates outside the morning (9 AM–1 PM) and evening (1 PM–11:55 PM) windows of the current day.
+                  Strict Mode: Users cannot add or update their check-in, check-out, or updates outside the morning (8 AM–10 AM) and evening (5 PM–11 PM) windows of the current day.
                 </span>
               )}
             </p>
@@ -353,7 +353,7 @@ export default function UsersAdmin() {
                               assigned.map((adm) => (
                                 <span
                                   key={adm._id}
-                                  className="inline-flex items-center gap-1 rounded bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-medium text-blue-800"
+                                  className="inline-flex items-center gap-1 rounded bg-blue-50 border border-blue-200 px-2 py-0.5 text-xs font-medium text-blue-800"
                                 >
                                   <span>{adm.name || adm.username}</span>
                                   <button
@@ -367,7 +367,7 @@ export default function UsersAdmin() {
                                 </span>
                               ))
                             ) : (
-                              <span className="text-slate-400 italic text-[11px]">
+                              <span className="text-slate-400 italic text-xs">
                                 Unassigned (Super Admin only)
                               </span>
                             )}
@@ -376,7 +376,7 @@ export default function UsersAdmin() {
                           {/* Dropdown to assign an additional Admin */}
                           {unassignedAdmins.length > 0 ? (
                             <select
-                              className="w-full rounded border border-line bg-white px-2 py-1 text-[11px] text-slate-700 focus:border-brand focus:outline-none cursor-pointer"
+                              className="w-full rounded border border-line bg-white px-2 py-1 text-xs text-slate-700 focus:border-brand focus:outline-none cursor-pointer"
                               value=""
                               onChange={(e) => handleAssignAdmin(u, e.target.value)}
                             >
@@ -388,11 +388,11 @@ export default function UsersAdmin() {
                               ))}
                             </select>
                           ) : admins.length > 0 && assigned.length === admins.length ? (
-                            <span className="text-[10px] text-green-700 font-medium block">
+                            <span className="text-xs text-green-700 font-medium block">
                               ✓ Assigned to all available Admins
                             </span>
                           ) : admins.length === 0 ? (
-                            <span className="text-[10px] text-slate-400 italic block">
+                            <span className="text-xs text-slate-400 italic block">
                               No Admin accounts created yet
                             </span>
                           ) : null}
@@ -535,7 +535,7 @@ export default function UsersAdmin() {
                             className="rounded border-line text-brand focus:ring-brand"
                           />
                           <span className="font-medium">{adm.name}</span>
-                          <span className="text-slate-400 font-mono text-[11px]">(@{adm.username})</span>
+                          <span className="text-slate-400 font-mono text-xs">(@{adm.username})</span>
                         </label>
                       ))}
                     </div>
@@ -544,7 +544,7 @@ export default function UsersAdmin() {
                       No admin accounts found yet. You can assign admins anytime later.
                     </p>
                   )}
-                  <p className="mt-1 text-[11px] text-slate-400">
+                  <p className="mt-1 text-xs text-slate-400">
                     One employee can be assigned to multiple admins. Unassigned employees are visible only to Super Admin.
                   </p>
                 </div>

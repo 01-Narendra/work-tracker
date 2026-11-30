@@ -72,6 +72,12 @@ export default function Employee() {
   const [busyWeekly, setBusyWeekly] = useState(false);
   const [isEditingWeekly, setIsEditingWeekly] = useState(false);
 
+  // Next week plan state (Friday 12pm - 2pm)
+  const [nextWeeklyWork, setNextWeeklyWork] = useState('');
+  const [nextStartDate, setNextStartDate] = useState('');
+  const [nextEndDate, setNextEndDate] = useState('');
+  const [busyNextWeekly, setBusyNextWeekly] = useState(false);
+
   // History state
   const [history, setHistory] = useState({ rows: [], counts: {} });
   const [histFilter, setHistFilter] = useState(() => getCurrentWeekRange());
@@ -110,6 +116,13 @@ export default function Employee() {
               setTargetStatus(d.weeklyPlan.targetStatus);
             }
             setTargetReason(d.weeklyPlan.targetStatusReason || d.weeklyTargetReason || '');
+          }
+
+          // Next weekly plan population
+          if (d.nextWeeklyPlan) {
+            setNextWeeklyWork(d.nextWeeklyPlan.weeklyWork || '');
+            setNextStartDate(d.nextWeeklyPlan.startDate || '');
+            setNextEndDate(d.nextWeeklyPlan.endDate || '');
           }
         })
         .catch((ex) => {
@@ -268,6 +281,10 @@ export default function Employee() {
   }
 
   const startEditingWeeklyPlan = () => {
+    if (!data?.checkIn) {
+      toast.error('Please check in first before adding or updating your weekly plan.');
+      return;
+    }
     setWeeklyWork(data?.weeklyPlan?.weeklyWork || '');
     setStartDate(data?.weeklyPlan?.startDate || data?.weekRange?.monday || '');
     setEndDate(data?.weeklyPlan?.endDate || data?.weekRange?.friday || '');
@@ -283,6 +300,10 @@ export default function Employee() {
 
   async function handleSaveWeeklyPlan(e) {
     if (e) e.preventDefault();
+    if (!data?.checkIn) {
+      toast.error('Please check in first before adding or updating your weekly plan.');
+      return;
+    }
     if (!weeklyWork.trim()) {
       toast.error('Please enter your weekly work plan.');
       return;
@@ -318,6 +339,10 @@ export default function Employee() {
   }
 
   async function handleSaveTargetStatus() {
+    if (!data?.checkIn) {
+      toast.error('Please check in first before confirming your weekly target status.');
+      return;
+    }
     if (targetStatus !== 'Completed' && !targetReason.trim()) {
       toast.error('Please enter a reason for not completing the weekly target.');
       return;
@@ -343,6 +368,43 @@ export default function Employee() {
       toast.error(ex.message);
     } finally {
       setBusyWeekly(false);
+    }
+  }
+
+  async function handleSaveNextWeeklyPlan(e) {
+    if (e) e.preventDefault();
+    if (!data?.checkIn) {
+      toast.error('Please check in first before adding or updating your weekly plan.');
+      return;
+    }
+    if (!nextWeeklyWork.trim()) {
+      toast.error('Please enter your work plan for next week.');
+      return;
+    }
+    setBusyNextWeekly(true);
+    try {
+      const res = await api('/weekly-plan', {
+        method: 'POST',
+        body: {
+          startDate: nextStartDate || data?.nextWeeklyPlan?.startDate,
+          endDate: nextEndDate || data?.nextWeeklyPlan?.endDate,
+          weeklyWork: nextWeeklyWork.trim(),
+        },
+      });
+      setData((prev) => ({
+        ...prev,
+        nextWeeklyPlan: {
+          ...prev?.nextWeeklyPlan,
+          ...res.weeklyPlan,
+        },
+      }));
+      toast.success(res.message || 'Next week work plan saved successfully.');
+      loadDay(selectedDate || data?.date);
+      loadHistory();
+    } catch (ex) {
+      toast.error(ex.message);
+    } finally {
+      setBusyNextWeekly(false);
     }
   }
 
@@ -382,6 +444,8 @@ export default function Employee() {
 
   const morningOpen = data.morningWindow?.open;
   const eveningOpen = data.eveningWindow?.open;
+  const completionOpen = Boolean(data.fridayWindows?.completion?.open || data.allowCurrentWeekUpdates);
+  const nextPlanOpen = Boolean(data.fridayWindows?.nextWeekPlan?.open || data.allowCurrentWeekUpdates);
   const weekDays =
     data.currentWeekDays && data.currentWeekDays.length > 0
       ? data.currentWeekDays
@@ -400,7 +464,7 @@ export default function Employee() {
               <h2 className="text-lg font-bold text-ink">Weekly Target & Plan</h2>
               {data.isMonday ? (
                 <span className="rounded bg-brand/10 text-brand px-2 py-0.5 text-xs font-semibold">
-                  Monday — Planning
+                  Start strong, stay focused, and make this week count!     
                 </span>
               ) : data.isFriday ? (
                 <span className="rounded bg-purple-100 text-purple-800 px-2 py-0.5 text-xs font-semibold">
@@ -408,7 +472,7 @@ export default function Employee() {
                 </span>
               ) : (
                 <span className="rounded bg-slate-100 text-slate-700 px-2 py-0.5 text-xs font-semibold">
-                  {data.dayName || 'This Week'}
+                  {data.dayName || 'Stay focused, keep moving, and turn plans into results!'}
                 </span>
               )}
             </div>
@@ -448,7 +512,7 @@ export default function Employee() {
               )}
             </div>
             {data.weeklyPlan?.targetStatus && data.weeklyPlan?.targetStatus !== 'Completed' && data.weeklyPlan?.targetStatusReason && (
-              <span className="text-[11px] text-slate-500 italic max-w-xs text-right">
+              <span className="text-xs text-slate-500 italic max-w-xs text-right">
                 Reason: {data.weeklyPlan.targetStatusReason}
               </span>
             )}
@@ -464,7 +528,7 @@ export default function Employee() {
                   {data.weeklyPlan?.weeklyWork ? 'Edit Weekly Work Plan' : 'Add Weekly Work Plan'}
                 </h3>
               </div>
-              <span className="rounded bg-brand/10 text-brand px-2 py-0.5 text-[11px] font-semibold">
+              <span className="rounded bg-brand/10 text-brand px-2 py-0.5 text-xs font-semibold">
                 Editing
               </span>
             </div>
@@ -530,88 +594,251 @@ export default function Employee() {
             </div>
           </form>
         ) : (
-          <div className="mt-4 rounded-lg bg-paper p-3.5 text-xs">
-            <span className="font-semibold text-slate-700">
-              Target Deliverables for this Week:
-            </span>
-            <p className="mt-1.5 whitespace-pre-wrap text-slate-800 font-medium">
-              {data.weeklyPlan?.weeklyWork || (
-                <span className="text-slate-400 italic">No weekly target recorded yet.</span>
-              )}
-            </p>
+          <div className="mt-4 space-y-3">
+            <div className="rounded-lg bg-paper p-3.5 text-xs">
+              <span className="font-semibold text-slate-700">
+                Target Deliverables for this Week:
+              </span>
+              <p className="mt-1.5 whitespace-pre-wrap text-slate-800 font-medium">
+                {data.weeklyPlan?.weeklyWork || (
+                  <span className="text-slate-400 italic">No weekly target recorded yet. Click "Edit" or "Add Plan" above to enter your plan.</span>
+                )}
+              </p>
+            </div>
+            {data.nextWeeklyPlan?.weeklyWork && (
+              <div className="rounded-lg border border-purple-200 bg-purple-50/50 p-3 text-xs">
+                <span className="font-semibold text-purple-900">
+                  Upcoming Next Week Plan ({shortDate(data.nextWeeklyPlan.startDate)} – {shortDate(data.nextWeeklyPlan.endDate)}):
+                </span>
+                <p className="mt-1 whitespace-pre-wrap text-purple-950 font-medium">
+                  {data.nextWeeklyPlan.weeklyWork}
+                </p>
+              </div>
+            )}
           </div>
         )}
 
-        {/* WEEKLY TARGET CONFIRMATION (Active on Friday only) */}
-        <div className="mt-5 border-t border-line pt-4">
+        {/* WEEKLY TARGET CONFIRMATION (Active on Friday with Two Sections) */}
+        <div className="mt-6 border-t border-line pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                Weekly Target Confirmation
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {data.isFriday
-                  ? 'Confirm your weekly target completion status below.'
-                  : 'Weekly target confirmation activates on Friday.'}
-              </p>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-800">
+                  Weekly Target Confirmation
+                </h3>
+                {data.isFriday ? (
+                  <span className="rounded bg-purple-100 text-purple-800 px-2 py-0.5 text-xs font-semibold">
+                    Friday Active
+                  </span>
+                ) : (
+                  <span className="rounded bg-slate-100 text-slate-500 px-2 py-0.5 text-xs font-medium">
+                    Active on Friday only
+                  </span>
+                )}
+              </div>
             </div>
-            {!data.isFriday && (
-              <span className="rounded bg-slate-100 text-slate-500 px-2 py-0.5 text-xs font-medium">
-                Active on Friday only
-              </span>
-            )}
           </div>
 
-          <div className="mt-3 flex flex-col gap-3">
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="text-xs font-semibold text-slate-700">
-                Target Status
-                <select
-                  disabled={!data.isFriday || busyWeekly}
-                  className="mt-1 block rounded border border-line bg-white px-3 py-1.5 text-xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
-                  value={targetStatus}
-                  onChange={(e) => setTargetStatus(e.target.value)}
-                >
-                  <option value="Completed">Completed</option>
-                  <option value="In Progress">In Progress</option>
-                  <option value="Delayed">Delayed</option>
-                  <option value="On Hold">On Hold</option>
-                </select>
-              </label>
+          <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* SECTION 1: TARGET COMPLETION (8:00 AM to 12:00 PM) */}
+            <div
+              className={`rounded-lg border p-4 transition-colors flex flex-col justify-between ${
+                completionOpen
+                  ? 'border-brand/40 bg-brand/[0.02]'
+                  : 'border-line bg-paper/50'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between border-b border-line/60 pb-2.5">
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                      1. Target Completion Status
+                    </h4>
+                    <span className="text-xs text-slate-500">8:00 AM – 12:00 PM</span>
+                  </div>
+                  <span
+                    className={`rounded px-2 py-0.5 text-xs font-medium ${
+                      data.allowCurrentWeekUpdates
+                        ? 'bg-amber-100 text-amber-800'
+                        : completionOpen
+                        ? 'bg-green-100 text-green-800'
+                        : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {data.allowCurrentWeekUpdates
+                      ? 'Open (Grace Mode)'
+                      : completionOpen
+                      ? 'Open Now'
+                      : data.isFriday && data.fridayWindows?.completion?.isUpcoming
+                      ? 'Opens 8:00 AM'
+                      : data.isFriday && data.fridayWindows?.completion?.isClosed
+                      ? 'Closed at 12:00 PM'
+                      : 'Closed'}
+                  </span>
+                </div>
 
-              {targetStatus === 'Completed' && (
+                <p className="mt-2 text-xs text-slate-600">
+                  Confirm your deliverables completion status for the current week.
+                </p>
+
+                {data.weeklyPlan?.targetStatus && (
+                  <div className="mt-2 p-2 rounded bg-slate-50 border border-slate-200 text-xs">
+                    <span className="font-semibold text-slate-700">Confirmed Status: </span>
+                    <span
+                      className={`inline-block rounded px-2 py-0.5 font-semibold text-xs border ${
+                        targetStatusChip[data.weeklyPlan.targetStatus] || 'bg-slate-100 text-slate-800'
+                      }`}
+                    >
+                      {data.weeklyPlan.targetStatus}
+                    </span>
+                    {data.weeklyPlan.targetStatusReason && (
+                      <p className="mt-1 text-slate-600 text-xs italic">
+                        Reason: {data.weeklyPlan.targetStatusReason}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="mt-3 space-y-3">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Target Status
+                    <select
+                      disabled={!completionOpen || busyWeekly}
+                      className="mt-1 block w-full rounded border border-line bg-white px-3 py-1.5 text-xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                      value={targetStatus}
+                      onChange={(e) => setTargetStatus(e.target.value)}
+                    >
+                      <option value="Completed">Completed</option>
+                      <option value="In Progress">In Progress</option>
+                      <option value="Delayed">Delayed</option>
+                      <option value="On Hold">On Hold</option>
+                    </select>
+                  </label>
+
+                  {targetStatus !== 'Completed' && (
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Reason for not completing target <span className="text-red-500">*</span>
+                      <input
+                        type="text"
+                        disabled={!completionOpen || busyWeekly}
+                        placeholder="Enter reason why target is not completed..."
+                        className="mt-1 block w-full rounded border border-line bg-white px-3 py-1.5 text-xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                        value={targetReason}
+                        onChange={(e) => setTargetReason(e.target.value)}
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4 pt-2 border-t border-line/40 flex items-center justify-between">
+                <span className="text-xs text-slate-500">
+                  {completionOpen ? 'Active until 12:00 PM' : 'Active Friday 8 AM – 12 PM'}
+                </span>
                 <button
                   onClick={handleSaveTargetStatus}
-                  disabled={!data.isFriday || busyWeekly || !targetStatus}
-                  className="rounded bg-brand px-5 py-1.5 text-xs font-medium text-white hover:bg-brand-dark disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition-colors"
+                  disabled={
+                    !completionOpen ||
+                    busyWeekly ||
+                    !targetStatus ||
+                    (targetStatus !== 'Completed' && !targetReason.trim())
+                  }
+                  className="rounded bg-brand px-4 py-1.5 text-xs font-medium text-white hover:bg-brand-dark disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition-colors"
                 >
-                  {busyWeekly ? 'Saving…' : 'Confirm Weekly Target'}
-                </button>
-              )}
-            </div>
-
-            {targetStatus !== 'Completed' && (
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 max-w-xl">
-                <label className="flex-1 text-xs font-semibold text-slate-700">
-                  Reason for not completing target <span className="text-red-500">*</span>
-                  <input
-                    type="text"
-                    disabled={!data.isFriday || busyWeekly}
-                    placeholder="Enter reason why target is not completed..."
-                    className="mt-1 block w-full rounded border border-line bg-white px-3 py-1.5 text-xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
-                    value={targetReason}
-                    onChange={(e) => setTargetReason(e.target.value)}
-                  />
-                </label>
-                <button
-                  onClick={handleSaveTargetStatus}
-                  disabled={!data.isFriday || busyWeekly || !targetStatus || !targetReason.trim()}
-                  className="rounded bg-brand px-5 py-1.5 text-xs font-medium text-white hover:bg-brand-dark disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
-                >
-                  {busyWeekly ? 'Saving…' : 'Confirm Weekly Target'}
+                  {busyWeekly ? 'Saving…' : data.weeklyPlan?.targetStatus ? 'Update Target Status' : 'Confirm Weekly Target'}
                 </button>
               </div>
-            )}
+            </div>
+
+            {/* SECTION 2: NEXT WEEK PLAN (12:00 PM to 2:00 PM) */}
+            <div
+              className={`rounded-lg border p-4 transition-colors flex flex-col justify-between ${
+                nextPlanOpen
+                  ? 'border-brand/40 bg-brand/[0.02]'
+                  : 'border-line bg-paper/50'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between border-b border-line/60 pb-2.5">
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                      2. Next Week Plan
+                    </h4>
+                    <span className="text-xs text-slate-500">12:00 PM – 2:00 PM</span>
+                  </div>
+                  <span
+                    className={`rounded px-2 py-0.5 text-xs font-medium ${
+                      data.allowCurrentWeekUpdates
+                        ? 'bg-amber-100 text-amber-800'
+                        : nextPlanOpen
+                        ? 'bg-green-100 text-green-800'
+                        : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {data.allowCurrentWeekUpdates
+                      ? 'Open (Grace Mode)'
+                      : nextPlanOpen
+                      ? 'Open Now'
+                      : data.isFriday && data.fridayWindows?.nextWeekPlan?.isUpcoming
+                      ? 'Opens 12:00 PM'
+                      : data.isFriday && data.fridayWindows?.nextWeekPlan?.isClosed
+                      ? 'Closed at 2:00 PM'
+                      : 'Closed'}
+                  </span>
+                </div>
+
+                <p className="mt-2 text-xs text-slate-600">
+                  Plan deliverables for{' '}
+                  <strong className="text-slate-800">
+                    Week of {shortDate(data.nextWeeklyPlan?.startDate)} – {shortDate(data.nextWeeklyPlan?.endDate)}
+                  </strong>.
+                </p>
+
+                {data.nextWeeklyPlan?.weeklyWork && (
+                  <div className="mt-2 p-2 rounded bg-purple-50/70 border border-purple-200 text-xs">
+                    <span className="font-semibold text-purple-900">Current Next Week Plan:</span>
+                    <p className="mt-1 text-purple-950 font-medium whitespace-pre-wrap">
+                      {data.nextWeeklyPlan.weeklyWork}
+                    </p>
+                  </div>
+                )}
+
+                <div className="mt-3">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Next Week Deliverables / Targets
+                    <textarea
+                      disabled={!nextPlanOpen || busyNextWeekly}
+                      rows={3}
+                      placeholder={
+                        nextPlanOpen
+                          ? 'Describe what you plan to accomplish next week…'
+                          : 'Next week plan entry opens on Friday between 12:00 PM and 2:00 PM.'
+                      }
+                      className="mt-1 w-full rounded border border-line bg-white p-2.5 text-xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                      value={nextWeeklyWork}
+                      onChange={(e) => setNextWeeklyWork(e.target.value)}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="mt-4 pt-2 border-t border-line/40 flex items-center justify-between">
+                <span className="text-xs text-slate-500">
+                  {nextPlanOpen ? 'Active until 2:00 PM' : 'Active Friday 12 PM – 2 PM'}
+                </span>
+                <button
+                  onClick={handleSaveNextWeeklyPlan}
+                  disabled={!nextPlanOpen || busyNextWeekly || !nextWeeklyWork.trim()}
+                  className="rounded bg-brand px-4 py-1.5 text-xs font-medium text-white hover:bg-brand-dark disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition-colors"
+                >
+                  {busyNextWeekly
+                    ? 'Saving…'
+                    : data.nextWeeklyPlan?.weeklyWork
+                    ? 'Update Next Week Plan'
+                    : 'Save Next Week Plan'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -699,11 +926,11 @@ export default function Employee() {
                 Select Day of Current Week
               </span>
               {data.allowCurrentWeekUpdates ? (
-                <span className="text-[11px] font-medium text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
+                <span className="text-xs font-medium text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded">
                   ✓ Grace Mode Active: Click any past day to view/update
                 </span>
               ) : (
-                <span className="text-[11px] text-slate-400">
+                <span className="text-xs text-slate-500">
                   Strict Mode: Only today is editable
                 </span>
               )}
@@ -739,24 +966,24 @@ export default function Employee() {
                         {d.dayName}
                       </span>
                       {d.isToday && (
-                        <span className="text-[10px] font-semibold text-brand bg-brand/10 px-1.5 py-0.2 rounded">
+                        <span className="text-xs font-semibold text-brand bg-brand/10 px-1.5 py-0.5 rounded">
                           Today
                         </span>
                       )}
                     </div>
-                    <span className="text-[11px] font-mono text-slate-500 mt-0.5">
+                    <span className="text-xs font-mono text-slate-500 mt-0.5">
                       {shortDate(d.date)}
                     </span>
                     <div className="mt-2 flex items-center justify-between w-full">
                       <span
-                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                        className={`text-xs font-semibold px-2 py-0.5 rounded ${
                           chip[d.status] || 'bg-slate-100 text-slate-600'
                         }`}
                       >
                         {d.status}
                       </span>
                       {d.hoursWorked && (
-                        <span className="text-[10px] font-medium text-slate-600">
+                        <span className="text-xs font-medium text-slate-600">
                           {d.hoursWorked}
                         </span>
                       )}
@@ -781,7 +1008,7 @@ export default function Employee() {
             <div className="flex items-center justify-between border-b border-line/60 pb-3">
               <div>
                 <h2 className="font-semibold text-ink">Morning Window</h2>
-                <span className="text-xs text-slate-500">9:00 AM – 1:00 PM</span>
+                <span className="text-xs text-slate-500">8:00 AM – 10:00 AM</span>
               </div>
               <span
                 className={`rounded px-2 py-0.5 text-xs font-medium ${
@@ -860,7 +1087,7 @@ export default function Employee() {
                 </div>
               ) : (
                 <p className="mt-1.5 text-xs text-slate-500 italic bg-slate-100 p-2 rounded">
-                  Morning check-in opens 9:00 AM to 1:00 PM.
+                  Morning check-in opens 8:00 AM to 10:00 AM.
                 </p>
               )}
             </div>
@@ -883,7 +1110,7 @@ export default function Employee() {
                 placeholder={
                   morningOpen || data.allowCurrentWeekUpdates
                     ? 'What will you work on today?'
-                    : 'Morning updates open 9:00 AM to 1:00 PM.'
+                    : 'Morning updates open 8:00 AM to 10:00 AM.'
                 }
                 value={m}
                 maxLength={2000}
@@ -914,7 +1141,7 @@ export default function Employee() {
             <div className="flex items-center justify-between border-b border-line/60 pb-3">
               <div>
                 <h2 className="font-semibold text-ink">Evening Window</h2>
-                <span className="text-xs text-slate-500">1:00 PM – 11:55 PM</span>
+                <span className="text-xs text-slate-500">5:00 PM – 11:00 PM</span>
               </div>
               <span
                 className={`rounded px-2 py-0.5 text-xs font-medium ${
@@ -993,7 +1220,7 @@ export default function Employee() {
                 </div>
               ) : (
                 <p className="mt-1.5 text-xs text-slate-500 italic bg-slate-100 p-2 rounded">
-                  Evening check-out opens at 1:00 PM and runs until 11:55 PM.
+                  Evening check-out opens at 5:00 PM and runs until 11:00 PM.
                 </p>
               )}
             </div>
@@ -1016,7 +1243,7 @@ export default function Employee() {
                 placeholder={
                   eveningOpen || data.allowCurrentWeekUpdates
                     ? 'What did you finish today?'
-                    : 'Evening updates open 1:00 PM to 11:55 PM.'
+                    : 'Evening updates open 5:00 PM to 11:00 PM.'
                 }
                 value={e}
                 maxLength={2000}
