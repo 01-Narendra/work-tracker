@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
 import Update from '../models/Update.js';
 import User from '../models/User.js';
+import WeeklyPlan from '../models/WeeklyPlan.js';
 import { streamExcelExport } from '../services/excelService.js';
-import { formatHoursWorked } from '../utils/time.js';
+import { formatFilenameTimestamp, formatHoursWorked, getWeekRange } from '../utils/time.js';
 import {
   createNewUser,
   resetUserPassword,
@@ -107,9 +108,24 @@ async function buildUpdatesQuery(reqUser, queryParams) {
 }
 
 export const getUpdates = async (req, res) => {
-  const { filter, visibleUsers } = await buildUpdatesQuery(req.user, req.query);
+  const { filter, visibleUsers, visibleUserIds } = await buildUpdatesQuery(req.user, req.query);
 
   const rawRows = await Update.find(filter).sort({ date: -1, employeeName: 1 }).lean();
+
+  const planQuery = { userId: { $in: visibleUserIds } };
+  if (req.query.from) {
+    planQuery.endDate = { $gte: String(req.query.from).slice(0, 10) };
+  }
+  if (req.query.to) {
+    planQuery.startDate = { $lte: String(req.query.to).slice(0, 10) };
+  }
+  const plans = await WeeklyPlan.find(planQuery).sort({ updatedAt: -1, startDate: -1 }).lean();
+  const plansByUser = new Map();
+  for (const p of plans) {
+    const uid = p.userId.toString();
+    if (!plansByUser.has(uid)) plansByUser.set(uid, []);
+    plansByUser.get(uid).push(p);
+  }
 
   // Summary counts query: matches the same filters EXCEPT status so user can see counts per status
   const countFilter = { ...filter };
@@ -120,7 +136,7 @@ export const getUpdates = async (req, res) => {
     { $group: { _id: '$status', count: { $sum: 1 } } },
   ]);
 
-  const counts = { Present: 0, Partial: 0, Absent: 0 };
+  const counts = { Present: 0, Partial: 0, Absent: 0, Leave: 0 };
   countsAgg.forEach((item) => {
     if (counts[item._id] !== undefined) counts[item._id] = item.count;
   });
@@ -128,19 +144,55 @@ export const getUpdates = async (req, res) => {
   // Employee filter list: only visible employees!
   const employees = visibleUsers.map((u) => u.name).sort();
 
-  const rows = rawRows.map((r) => ({
-    ...r,
-    name: r.employeeName,
-    morning: r.morningUpdate,
-    evening: r.eveningUpdate,
-    hoursWorked: r.hoursWorked ? formatHoursWorked(r.hoursWorked) : '',
-    weeklyTargetStatus: r.weeklyTargetStatus || '',
-    weeklyTargetReason: r.weeklyTargetReason || '',
-  }));
+  const rows = rawRows.map((r) => {
+    const week = getWeekRange(r.date);
+    const userPlans = plansByUser.get(r.userId?.toString() || '') || [];
+    const matchedPlan =
+      userPlans.find((p) => p.startDate <= r.date && p.endDate >= r.date) ||
+      userPlans.find((p) => p.startDate === week.monday);
+
+    return {
+      ...r,
+      name: r.employeeName,
+      morning: r.morningUpdate,
+      evening: r.eveningUpdate,
+      hoursWorked: r.hoursWorked ? formatHoursWorked(r.hoursWorked) : '',
+      workMode:
+        r.workMode && ['WFO', 'WFH', 'Leave'].includes(r.workMode)
+          ? r.workMode
+          : r.status === 'Leave'
+          ? 'Leave'
+          : 'WFO',
+      weekStart: week.monday,
+      weekEnd: week.friday,
+      weeklyWork: r.weeklyWork || matchedPlan?.weeklyWork || '',
+      weeklyTargetStatus: r.weeklyTargetStatus || matchedPlan?.targetStatus || '',
+      weeklyTargetReason: r.weeklyTargetReason || matchedPlan?.targetStatusReason || '',
+    };
+  });
+
+  const userById = new Map(visibleUsers.map((u) => [u._id.toString(), u]));
+  const isSingleUserFilter = mongoose.Types.ObjectId.isValid(filter.userId);
+  const filteredPlans = isSingleUserFilter
+    ? plans.filter((p) => p.userId.toString() === filter.userId.toString())
+    : plans;
+
+  const weeklyPlans = filteredPlans
+    .map((p) => ({
+      _id: p._id,
+      name: userById.get(p.userId.toString())?.name || p.employeeName,
+      startDate: p.startDate,
+      endDate: p.endDate,
+      weeklyWork: p.weeklyWork || '',
+      targetStatus: p.targetStatus || '',
+      targetStatusReason: p.targetStatusReason || '',
+      updatedAt: p.updatedAtStr || '',
+    }))
+    .sort((a, b) => b.startDate.localeCompare(a.startDate) || a.name.localeCompare(b.name));
 
   const allowCurrentWeekUpdates = await isCurrentWeekUpdatesAllowed();
 
-  res.json({ rows, counts, employees, allowCurrentWeekUpdates });
+  res.json({ rows, counts, employees, weeklyPlans, allowCurrentWeekUpdates });
 };
 
 export const downloadExcel = async (req, res) => {
@@ -150,7 +202,7 @@ export const downloadExcel = async (req, res) => {
 
   await streamExcelExport({
     res,
-    filename: 'work_updates.xlsx',
+    filename: `work_updates_${formatFilenameTimestamp()}.xlsx`,
     cursor,
   });
 };
@@ -245,6 +297,6 @@ export const toggleCurrentWeekUpdates = async (req, res) => {
     allowCurrentWeekUpdates: updated,
     message: updated
       ? 'Current week updates enabled. Employees and Admins can now add or update their check-in, check-out, and updates for any day of the current week.'
-      : 'Current week updates disabled. Morning (8:00 AM - 10:00 AM) and evening (5:00 PM - 11:00 PM) window restrictions restored.',
+      : 'Current week updates disabled. Morning (8:00 AM - 12:00 PM) and evening (5:00 PM - 11:00 PM) window restrictions restored.',
   });
 };

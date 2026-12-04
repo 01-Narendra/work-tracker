@@ -11,10 +11,14 @@ export const findUserByUsername = async (username) => {
   return User.findOne({ username: clean });
 };
 
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export const findUserByName = async (name) => {
   if (!name) return null;
   const clean = String(name).trim();
-  return User.findOne({ name: { $regex: new RegExp(`^${clean}$`, 'i') } });
+  return User.findOne({ name: { $regex: new RegExp(`^${escapeRegex(clean)}$`, 'i') } });
 };
 
 export const verifyCredentials = async (username, password) => {
@@ -64,12 +68,13 @@ export const changeUserPassword = async (username, currentPassword, newPassword)
   await u.save();
 
   return {
-    _id: u._id,
+    userId: u._id.toString(),
+    _id: u._id.toString(),
     username: u.username,
     name: u.name,
     role: u.role,
     mustChangePassword: false,
-    active: u.active,
+    active: Boolean(u.active),
   };
 };
 
@@ -97,7 +102,7 @@ export const createNewUser = async ({
   }
 
   const existingName = await User.findOne({
-    name: { $regex: new RegExp(`^${cleanName}$`, 'i') },
+    name: { $regex: new RegExp(`^${escapeRegex(cleanName)}$`, 'i') },
   });
   if (existingName) {
     throw new Error(`An employee named "${cleanName}" already exists.`);
@@ -172,7 +177,7 @@ export const updateUserDetails = async (
     // Check if new name is taken by another user
     const conflict = await User.findOne({
       _id: { $ne: u._id },
-      name: { $regex: new RegExp(`^${cleanName}$`, 'i') },
+      name: { $regex: new RegExp(`^${escapeRegex(cleanName)}$`, 'i') },
     });
     if (conflict) {
       throw new Error(`An employee named "${cleanName}" already exists.`);

@@ -55,7 +55,7 @@ export default function App() {
 
       {/* Top Navigation Header */}
       <header className="border-b border-line/75 bg-white/85 backdrop-blur-md sticky top-0 z-30 shadow-xs transition-colors">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-2.5">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2.5">
           <div className="flex items-center gap-6">
             <Brand />
 

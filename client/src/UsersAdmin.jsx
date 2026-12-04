@@ -27,8 +27,8 @@ export default function UsersAdmin() {
       .then((d) => {
         setAllowCurrentWeekUpdates(Boolean(d.allowCurrentWeekUpdates));
       })
-      .catch((ex) => console.error('Failed to load system settings:', ex));
-  }, []);
+      .catch((ex) => toast.error(ex.message || 'Failed to load system settings.'));
+  }, [toast]);
 
   const loadUsers = useCallback(() => {
     setLoading(true);
@@ -52,6 +52,9 @@ export default function UsersAdmin() {
     setBusyToggle(true);
     try {
       const res = await toggleCurrentWeekUpdates(nextVal);
+      if (res?.allowCurrentWeekUpdates === undefined) {
+        throw new Error('Could not confirm setting update from server.');
+      }
       setAllowCurrentWeekUpdates(Boolean(res.allowCurrentWeekUpdates));
       toast.success(res.message);
     } catch (ex) {
@@ -71,6 +74,9 @@ export default function UsersAdmin() {
         method: 'POST',
         body: { username: u.username },
       });
+      if (!res?.ok) {
+        throw new Error('Password reset could not be confirmed by server.');
+      }
       toast.success(res.message || 'Password reset successfully.');
       loadUsers();
     } catch (ex) {
@@ -86,10 +92,13 @@ export default function UsersAdmin() {
 
     setErr('');
     try {
-      await api(`/superadmin/users/${employee.username}`, {
+      const res = await api(`/superadmin/users/${employee.username}`, {
         method: 'PATCH',
         body: { assignedAdmins: nextAdminIds },
       });
+      if (!res?.user) {
+        throw new Error('Admin assignment could not be confirmed by server.');
+      }
       toast.success(`Assigned admin to "${employee.name}".`);
       loadUsers();
     } catch (ex) {
@@ -103,10 +112,13 @@ export default function UsersAdmin() {
 
     setErr('');
     try {
-      await api(`/superadmin/users/${employee.username}`, {
+      const res = await api(`/superadmin/users/${employee.username}`, {
         method: 'PATCH',
         body: { assignedAdmins: nextAdminIds },
       });
+      if (!res?.user) {
+        throw new Error('Admin removal could not be confirmed by server.');
+      }
       toast.success(`Removed assigned admin from "${employee.name}".`);
       loadUsers();
     } catch (ex) {
@@ -122,10 +134,13 @@ export default function UsersAdmin() {
     }
     setErr('');
     try {
-      await api(`/superadmin/users/${u.username}`, {
+      const res = await api(`/superadmin/users/${u.username}`, {
         method: 'PATCH',
         body: { active: nextActive },
       });
+      if (!res?.user) {
+        throw new Error('Account status change could not be confirmed by server.');
+      }
       toast.success(`User "${u.name}" has been ${nextActive ? 'activated' : 'deactivated'}.`);
       loadUsers();
     } catch (ex) {
@@ -137,10 +152,13 @@ export default function UsersAdmin() {
     if (u.role === nextRole) return;
     setErr('');
     try {
-      await api(`/superadmin/users/${u.username}`, {
+      const res = await api(`/superadmin/users/${u.username}`, {
         method: 'PATCH',
         body: { role: nextRole },
       });
+      if (!res?.user) {
+        throw new Error('Role change could not be confirmed by server.');
+      }
       toast.success(`Updated role for ${u.name} to ${nextRole}.`);
       loadUsers();
     } catch (ex) {
@@ -153,7 +171,7 @@ export default function UsersAdmin() {
     setAddErr('');
     setBusyAdd(true);
     try {
-      await api('/superadmin/users', {
+      const res = await api('/superadmin/users', {
         method: 'POST',
         body: {
           name: name.trim(),
@@ -162,6 +180,9 @@ export default function UsersAdmin() {
           assignedAdmins: role !== 'superadmin' ? selectedAdmins : [],
         },
       });
+      if (!res?.user) {
+        throw new Error('User creation could not be confirmed by server.');
+      }
       toast.success(`User "${name}" created successfully with default password sci12345.`);
       setShowAddModal(false);
       setName('');
@@ -233,11 +254,11 @@ export default function UsersAdmin() {
             <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
               {allowCurrentWeekUpdates ? (
                 <span className="text-amber-900 font-medium">
-                  Enabled: Employees and Admins can now add or update their check-in, check-out, and updates for any day of the current week, even outside standard morning (8 AM–10 AM) and evening (5 PM–11 PM) windows.
+                  Enabled: Employees and Admins can now add or update their check-in, check-out, and updates for any day of the current week, even outside standard morning (8 AM–12 PM) and evening (5 PM–11 PM) windows.
                 </span>
               ) : (
                 <span>
-                  Strict Mode: Users cannot add or update their check-in, check-out, or updates outside the morning (8 AM–10 AM) and evening (5 PM–11 PM) windows of the current day.
+                  Strict Mode: Users cannot add or update their check-in, check-out, or updates outside the morning (8 AM–12 PM) and evening (5 PM–11 PM) windows of the current day.
                 </span>
               )}
             </p>
@@ -284,173 +305,139 @@ export default function UsersAdmin() {
         </div>
       </div>
 
-      {/* Users Table */}
-      <div className="overflow-x-auto rounded-xl border border-line bg-white shadow-xs">
-        <table className="w-full min-w-[950px] text-left text-xs">
-          <thead className="border-b border-line bg-paper text-slate-700 font-semibold">
-            <tr>
-              <th className="p-3">Full Name</th>
-              <th className="p-3">Username</th>
-              <th className="p-3">Role</th>
-              <th className="p-3">Assigned Admin(s)</th>
-              <th className="p-3">Account Status</th>
-              <th className="p-3">Password Status</th>
-              <th className="p-3">Registered</th>
-              <th className="p-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={8} className="p-8 text-center text-slate-500">
-                  Loading users…
-                </td>
-              </tr>
-            ) : users.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="p-8 text-center text-slate-500">
-                  No users found.
-                </td>
-              </tr>
-            ) : (
-              users.map((u) => {
-                const assigned = u.assignedAdmins || [];
-                const assignedIds = assigned.map((a) => a._id);
-                const unassignedAdmins = admins.filter(
-                  (a) => !assignedIds.includes(a._id) && a._id !== u._id
-                );
+      {/* Users List (Responsive Cards, No Horizontal Scroll) */}
+      <div className="space-y-3">
+        {loading ? (
+          <div className="rounded-xl border border-line bg-white p-8 text-center text-xs text-slate-500 shadow-xs">
+            Loading users…
+          </div>
+        ) : users.length === 0 ? (
+          <div className="rounded-xl border border-line bg-white p-8 text-center text-xs text-slate-500 shadow-xs">
+            No users found.
+          </div>
+        ) : (
+          users.map((u) => {
+            const assigned = u.assignedAdmins || [];
+            const assignedIds = assigned.map((a) => a._id);
+            const unassignedAdmins = admins.filter(
+              (a) => !assignedIds.includes(a._id) && a._id !== u._id
+            );
 
-                return (
-                  <tr
-                    key={u.username}
-                    className={`border-b border-line align-top last:border-0 hover:bg-slate-50 ${
-                      u.active === false ? 'opacity-60 bg-slate-50/70' : ''
-                    }`}
-                  >
-                    <td className="p-3 font-semibold text-ink whitespace-nowrap">{u.name}</td>
-                    <td className="p-3 font-mono text-slate-600 whitespace-nowrap">@{u.username}</td>
-                    <td className="p-3">
-                      <select
-                        value={u.role}
-                        onChange={(e) => handleRoleChange(u, e.target.value)}
-                        className={`rounded px-2 py-0.5 text-xs font-semibold border border-line cursor-pointer ${
-                          roleBadge[u.role] || 'bg-slate-100 text-slate-800'
-                        }`}
-                      >
-                        <option value="employee">Employee</option>
-                        <option value="admin">Admin</option>
-                        <option value="superadmin">Super Admin</option>
-                      </select>
-                    </td>
+            return (
+              <div
+                key={u.username}
+                className={`rounded-xl border border-line bg-white p-4 shadow-xs transition-colors space-y-3 ${
+                  u.active === false ? 'opacity-65 bg-slate-50/70' : ''
+                }`}
+              >
+                {/* Top Row: Name, Username, Badges, Actions */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-bold text-ink">{u.name}</span>
+                    <span className="font-mono text-xs text-slate-500">@{u.username}</span>
+                    <select
+                      value={u.role}
+                      onChange={(e) => handleRoleChange(u, e.target.value)}
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold border border-line cursor-pointer ${
+                        roleBadge[u.role] || 'bg-slate-100 text-slate-800'
+                      }`}
+                    >
+                      <option value="employee">Employee</option>
+                      <option value="admin">Admin</option>
+                      <option value="superadmin">Super Admin</option>
+                    </select>
+                    {u.active !== false ? (
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                        Active
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-semibold text-rose-800">
+                        Deactivated
+                      </span>
+                    )}
+                    {u.mustChangePassword ? (
+                      <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-medium text-orange-800">
+                        Default Password
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                        Password Updated
+                      </span>
+                    )}
+                  </div>
 
-                    {/* ASSIGNED ADMIN(S) COLUMN */}
-                    <td className="p-3">
-                      {u.role !== 'superadmin' ? (
-                        <div className="space-y-1.5 min-w-[220px]">
-                          {/* Badges of currently assigned admins */}
-                          <div className="flex flex-wrap gap-1 items-center">
-                            {assigned.length > 0 ? (
-                              assigned.map((adm) => (
-                                <span
-                                  key={adm._id}
-                                  className="inline-flex items-center gap-1 rounded bg-blue-50 border border-blue-200 px-2 py-0.5 text-xs font-medium text-blue-800"
-                                >
-                                  <span>{adm.name || adm.username}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemoveAdmin(u, adm._id)}
-                                    className="text-blue-500 hover:text-red-700 font-bold ml-0.5 text-xs cursor-pointer"
-                                    title={`Unassign ${adm.name || adm.username}`}
-                                  >
-                                    ×
-                                  </button>
-                                </span>
-                              ))
-                            ) : (
-                              <span className="text-slate-400 italic text-xs">
-                                Unassigned (Super Admin only)
-                              </span>
-                            )}
-                          </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {u.createdAt && (
+                      <span className="text-[11px] text-slate-400 font-mono mr-1">
+                        Joined {shortDate(u.createdAt)}
+                      </span>
+                    )}
+                    <button
+                      onClick={() => handleResetPassword(u)}
+                      className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-paper cursor-pointer"
+                    >
+                      Reset Password
+                    </button>
+                    <button
+                      onClick={() => handleToggleActive(u)}
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                        u.active !== false
+                          ? 'border-red-200 text-red-700 hover:bg-red-50'
+                          : 'border-green-200 text-green-700 hover:bg-green-50'
+                      }`}
+                    >
+                      {u.active !== false ? 'Deactivate' : 'Activate'}
+                    </button>
+                  </div>
+                </div>
 
-                          {/* Dropdown to assign an additional Admin */}
-                          {unassignedAdmins.length > 0 ? (
-                            <select
-                              className="w-full rounded border border-line bg-white px-2 py-1 text-xs text-slate-700 focus:border-brand focus:outline-none cursor-pointer"
-                              value=""
-                              onChange={(e) => handleAssignAdmin(u, e.target.value)}
+                {/* Bottom Row: Assigned Admins (only for non-superadmin) */}
+                {u.role !== 'superadmin' && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2.5 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-slate-600 mr-1">Assigned Admins:</span>
+                      {assigned.length > 0 ? (
+                        assigned.map((adm) => (
+                          <span
+                            key={adm._id}
+                            className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-xs font-medium text-blue-800"
+                          >
+                            <span>{adm.name || adm.username}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveAdmin(u, adm._id)}
+                              className="text-blue-500 hover:text-red-700 font-bold ml-0.5 cursor-pointer"
+                              title={`Unassign ${adm.name || adm.username}`}
                             >
-                              <option value="">+ Assign to Admin...</option>
-                              {unassignedAdmins.map((adm) => (
-                                <option key={adm._id} value={adm._id}>
-                                  Assign: {adm.name} (@{adm.username})
-                                </option>
-                              ))}
-                            </select>
-                          ) : admins.length > 0 && assigned.length === admins.length ? (
-                            <span className="text-xs text-green-700 font-medium block">
-                              ✓ Assigned to all available Admins
-                            </span>
-                          ) : admins.length === 0 ? (
-                            <span className="text-xs text-slate-400 italic block">
-                              No Admin accounts created yet
-                            </span>
-                          ) : null}
-                        </div>
+                              ×
+                            </button>
+                          </span>
+                        ))
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-slate-400 italic">Unassigned (Super Admin only)</span>
                       )}
-                    </td>
+                    </div>
 
-                    <td className="p-3">
-                      {u.active !== false ? (
-                        <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800">
-                          Active
-                        </span>
-                      ) : (
-                        <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
-                          Deactivated
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-3">
-                      {u.mustChangePassword ? (
-                        <span className="rounded bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-800">
-                          Default (sci12345)
-                        </span>
-                      ) : (
-                        <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
-                          Updated
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-3 text-slate-500 font-mono whitespace-nowrap">
-                      {u.createdAt ? shortDate(u.createdAt) : '—'}
-                    </td>
-                    <td className="p-3 text-right space-x-1.5 whitespace-nowrap">
-                      <button
-                        onClick={() => handleResetPassword(u)}
-                        className="rounded border border-line px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-paper focus:outline-none focus:ring-1 focus:ring-brand"
+                    {unassignedAdmins.length > 0 && (
+                      <select
+                        className="rounded-lg border border-line bg-white px-2.5 py-1 text-xs text-slate-700 focus:border-brand focus:outline-none cursor-pointer"
+                        value=""
+                        onChange={(e) => handleAssignAdmin(u, e.target.value)}
                       >
-                        Reset Password
-                      </button>
-                      <button
-                        onClick={() => handleToggleActive(u)}
-                        className={`rounded border px-2.5 py-1 text-xs font-medium transition-colors ${
-                          u.active !== false
-                            ? 'border-red-200 text-red-700 hover:bg-red-50'
-                            : 'border-green-200 text-green-700 hover:bg-green-50'
-                        }`}
-                      >
-                        {u.active !== false ? 'Deactivate' : 'Activate'}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                        <option value="">+ Assign Admin...</option>
+                        {unassignedAdmins.map((adm) => (
+                          <option key={adm._id} value={adm._id}>
+                            {adm.name} (@{adm.username})
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
       </div>
 
       {/* Add User Modal */}
