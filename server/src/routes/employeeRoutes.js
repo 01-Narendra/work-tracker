@@ -3,6 +3,7 @@ import {
   getMyToday,
   saveWeeklyPlan,
   submitWeeklyTargetStatus,
+  setWorkMode,
   checkIn,
   checkOut,
   updateText,
@@ -21,6 +22,7 @@ const updateRoles = ['employee', 'admin'];
 router.get('/my-today', auth(updateRoles), asyncHandler(getMyToday));
 router.post('/weekly-plan', auth(updateRoles), asyncHandler(saveWeeklyPlan));
 router.post('/weekly-target-status', auth(updateRoles), asyncHandler(submitWeeklyTargetStatus));
+router.post('/work-mode', auth(updateRoles), asyncHandler(setWorkMode));
 router.post('/check-in', auth(updateRoles), asyncHandler(checkIn));
 router.post('/check-out', auth(updateRoles), asyncHandler(checkOut));
 router.post('/update', auth(updateRoles), asyncHandler(updateText));

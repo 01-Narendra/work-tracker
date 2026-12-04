@@ -47,8 +47,14 @@ const updateSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['Present', 'Partial', 'Absent'],
+      enum: ['Present', 'Partial', 'Absent', 'Leave'],
       default: 'Absent',
+      index: true,
+    },
+    workMode: {
+      type: String,
+      enum: ['WFO', 'WFH', 'Leave'],
+      default: 'WFO',
       index: true,
     },
     weeklyWork: {

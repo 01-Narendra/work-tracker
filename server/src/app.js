@@ -25,6 +25,13 @@ app.use(express.json({ limit: '100kb' }));
 // Input sanitization against MongoDB operator injection
 app.use(sanitizeMongoInput);
 
+// Prevent browser/proxy caching of dynamic API responses
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  next();
+});
+
 // API routes
 app.use('/api', apiRoutes);
 

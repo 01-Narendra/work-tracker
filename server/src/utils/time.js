@@ -37,6 +37,26 @@ export function getTimeParts(d = new Date()) {
   return { year, month, day, hour, minute, dateStr };
 }
 
+export function formatFilenameTimestamp(d = new Date()) {
+  try {
+    const tsFmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: TZ,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+    const p = {};
+    tsFmt.formatToParts(d).forEach((x) => (p[x.type] = x.value));
+    return `${p.year}-${p.month}-${p.day}_${p.hour}-${p.minute}-${p.second}`;
+  } catch {
+    return d.toISOString().slice(0, 19).replace(/:/g, '-').replace('T', '_');
+  }
+}
+
 export function addDays(s, n) {
   if (!s || typeof s !== 'string') return '';
   const clean = s.slice(0, 10);
@@ -117,9 +137,9 @@ export function parseTimeToMinutes(str) {
   return h * 60 + m;
 }
 
-// All slots for Morning window: 8:00 AM to 10:00 AM (480 to 600 mins)
+// All slots for Morning window: 8:00 AM to 12:00 PM (480 to 720 mins)
 export const ALL_CHECK_IN_SLOTS = [];
-for (let mins = 480; mins <= 600; mins += 15) {
+for (let mins = 480; mins <= 720; mins += 15) {
   const h = Math.floor(mins / 60);
   const m = mins % 60;
   ALL_CHECK_IN_SLOTS.push(formatTime12(h, m));
@@ -159,10 +179,12 @@ export function calculateHoursWorked(checkIn, checkOut) {
 }
 
 // Status rules:
+// - Leave: employee marked Leave for the day.
 // - Present: checked in, checked out, and both updates written.
 // - Partial: anything in between.
 // - Absent: nothing by end of day.
-export function calculateStatus({ checkIn, checkOut, morningUpdate, eveningUpdate }) {
+export function calculateStatus({ checkIn, checkOut, morningUpdate, eveningUpdate, workMode }) {
+  if (workMode === 'Leave') return 'Leave';
   const hasIn = Boolean(checkIn && String(checkIn).trim());
   const hasOut = Boolean(checkOut && String(checkOut).trim());
   const hasM = Boolean(morningUpdate && String(morningUpdate).trim());
@@ -186,15 +208,14 @@ export function getWindowInfo(now = new Date()) {
   const currentTotalMins = getCurrentServerMinutes(now);
   const weekRange = getWeekRange(workDate);
 
-  // Morning window: 8:00 AM (480 mins) to 10:00 AM (600 mins)
-  const morningOpen = currentTotalMins >= 480 && currentTotalMins <= 600;
+  // Morning window: 8:00 AM (480 mins) to 12:00 PM (720 mins)
+  const morningOpen = currentTotalMins >= 480 && currentTotalMins <= 720;
   // Evening window: 5:00 PM (1020 mins) to 11:00 PM (1380 mins)
   const eveningOpen = currentTotalMins >= 1020 && currentTotalMins <= 1380;
 
-  // Friday Target Completion: 8:00 AM (480 mins) to 12:00 PM (720 mins)
-  const targetCompletionOpen = weekRange.isFriday && currentTotalMins >= 480 && currentTotalMins <= 720;
-  // Friday Next Week Plan: 12:00 PM (720 mins) to 2:00 PM (840 mins)
-  const nextWeekPlanOpen = weekRange.isFriday && currentTotalMins >= 720 && currentTotalMins <= 840;
+  // Friday Target Completion & Next Week Plan: open all day on Friday (strictly Friday only)
+  const targetCompletionOpen = weekRange.isFriday;
+  const nextWeekPlanOpen = weekRange.isFriday;
 
   // Preselect nearest check-in slot to current time
   let defaultCheckIn = ALL_CHECK_IN_SLOTS[0];
@@ -235,10 +256,10 @@ export function getWindowInfo(now = new Date()) {
     morningWindow: {
       open: morningOpen,
       start: '8:00 AM',
-      end: '10:00 AM',
+      end: '12:00 PM',
       message: morningOpen
-        ? 'Morning window is open until 10:00 AM.'
-        : 'Morning updates and check-in open 8:00 AM to 10:00 AM.',
+        ? 'Morning window is open until 12:00 PM.'
+        : 'Morning updates and check-in open 8:00 AM to 12:00 PM.',
     },
     eveningWindow: {
       open: eveningOpen,
@@ -252,33 +273,25 @@ export function getWindowInfo(now = new Date()) {
       completion: {
         open: targetCompletionOpen,
         start: '8:00 AM',
-        end: '12:00 PM',
-        isUpcoming: weekRange.isFriday && currentTotalMins < 480,
-        isClosed: weekRange.isFriday && currentTotalMins > 720,
+        end: '11:00 PM',
+        isUpcoming: false,
+        isClosed: false,
         message: !weekRange.isFriday
-          ? 'Weekly target completion is active on Friday 8:00 AM to 12:00 PM only.'
-          : targetCompletionOpen
-          ? 'Weekly target completion window is open until 12:00 PM.'
-          : currentTotalMins < 480
-          ? 'Weekly target completion opens today at 8:00 AM.'
-          : 'Weekly target completion window closed today at 12:00 PM.',
+          ? 'Weekly target completion is active on Friday only.'
+          : 'Weekly target completion is open all day today (Friday).',
       },
       nextWeekPlan: {
         open: nextWeekPlanOpen,
-        start: '12:00 PM',
-        end: '2:00 PM',
-        isUpcoming: weekRange.isFriday && currentTotalMins < 720,
-        isClosed: weekRange.isFriday && currentTotalMins > 840,
+        start: '8:00 AM',
+        end: '11:00 PM',
+        isUpcoming: false,
+        isClosed: false,
         message: !weekRange.isFriday
-          ? 'Next week plan entry is active on Friday 12:00 PM to 2:00 PM only.'
-          : nextWeekPlanOpen
-          ? 'Next week plan entry window is open until 2:00 PM.'
-          : currentTotalMins < 720
-          ? 'Next week plan entry opens today at 12:00 PM.'
-          : 'Next week plan entry window closed today at 2:00 PM.',
+          ? 'Next week plan entry is active on Friday only.'
+          : 'Next week plan entry is open all day today (Friday).',
       },
     },
-    // Deliver all times for morning window (8:00 AM to 10:00 AM)
+    // Deliver all times for morning window (8:00 AM to 12:00 PM)
     checkInSlots: ALL_CHECK_IN_SLOTS,
     defaultCheckIn,
     // Deliver all times for evening window (5:00 PM to 11:00 PM)
@@ -290,6 +303,7 @@ export function getWindowInfo(now = new Date()) {
 export function isDateInCurrentWeek(dateStr, now = new Date()) {
   if (!dateStr || typeof dateStr !== 'string') return false;
   const clean = dateStr.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return false;
   const workDate = currentWorkDate(now);
   const weekRange = getWeekRange(workDate);
   const monday = weekRange.monday;
@@ -342,10 +356,10 @@ export function validateCheckInTime(timeString, now = new Date(), options = {}) 
   const win = getWindowInfo(now);
   if (!bypassWindow) {
     if (!win.morningWindow.open) {
-      throw new Error('Morning window closed. Check-in is only allowed between 8:00 AM and 10:00 AM.');
+      throw new Error('Morning window closed. Check-in is only allowed between 8:00 AM and 12:00 PM.');
     }
     if (!ALL_CHECK_IN_SLOTS.includes(timeString)) {
-      throw new Error('Invalid check-in time. Please select a valid option from the morning window (8:00 AM to 10:00 AM).');
+      throw new Error('Invalid check-in time. Please select a valid option from the morning window (8:00 AM to 12:00 PM).');
     }
   } else {
     // In grace mode: allow any valid work time slot

@@ -12,6 +12,7 @@ export const COLS = [
   { header: 'Weekly Work', key: 'weeklyWork', width: 45 },
   { header: 'Weekly Target Status', key: 'weeklyTargetStatus', width: 22 },
   { header: 'Weekly Target Reason', key: 'weeklyTargetReason', width: 35 },
+  { header: 'Work Mode', key: 'workMode', width: 12 },
   { header: 'Status', key: 'status', width: 14 },
 ];
 
@@ -61,6 +62,7 @@ export async function streamExcelExport({ res, filename = 'work_updates.xlsx', c
       weeklyWork: valOrHyphen(doc.weeklyWork),
       weeklyTargetStatus: valOrHyphen(doc.weeklyTargetStatus),
       weeklyTargetReason: valOrHyphen(doc.weeklyTargetReason),
+      workMode: valOrHyphen(doc.status === 'Leave' ? 'Leave' : doc.workMode || 'WFO'),
       status: valOrHyphen(doc.status),
     });
 
